@@ -6,7 +6,7 @@
 
 <h4 align="center">
   &#9654; <a href="https://navigatorslab.com/A11y-Tree-Diff"><strong>Open on navigatorslab.com/A11y-Tree-Diff</strong></a> &mdash; free, MIT open source, zero sign-up, nothing uploaded<br>
-  <a href="https://navigatorslab.com/tools/a11ytreediff.html">Direct Tool URL</a> &middot; <a href="https://kayforkind.github.io/NavigatorsLab-A11y-Tree-Diff/demo.html">Run on GitHub Pages</a> &middot; <a href="./demo.mp4">🎬 Watch Walkthrough Video (demo.mp4)</a>
+  <a href="https://navigatorslab.com/#cataloga11ytreediff.html">Direct Tool URL</a> &middot; <a href="https://kayforkind.github.io/NavigatorsLab-A11y-Tree-Diff/demo.html">Run on GitHub Pages</a> &middot; <a href="./demo.mp4">🎬 Watch Walkthrough Video (demo.mp4)</a>
 </h4>
 
 ![A11y Tree Diff Hero Preview](poster.jpg)
@@ -19,7 +19,7 @@
 
 ## 🎬 Live Walkthrough Video
 
-- **1280×720 Walkthrough Video:** [`demo.mp4`](./demo.mp4) (also hosted at [`https://navigatorslab.com/tools/videos/a11ytreediff.mp4`](https://navigatorslab.com/tools/videos/a11ytreediff.mp4))
+- **1280×720 Walkthrough Video:** [`demo.mp4`](./demo.mp4) (also hosted at [`https://navigatorslab.com/#catalogvideos/a11ytreediff.mp4`](https://navigatorslab.com/#catalogvideos/a11ytreediff.mp4))
 - **Visual Identity:** WCAG-AAA Editorial Accessibility Blueprint (Warm Archival Paper & Cobalt)
 
 ![A11y Tree Diff Live Diagnostic Interface](shot.png)
@@ -149,4 +149,5 @@ if (report.case.gate === 'Blocked') process.exit(1);
 | 🏗️ **Migration Rig** | Catch ACCESS EXCLUSIVE write locks, checksum drift & broken DB rollbacks offline | [Open](https://navigatorslab.com/Migration-Rig) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Migration-Rig) |
 | 📐 **Contract Harness** | Brokerless consumer-vs-provider JSON contract verifier for breaking renames & enums | [Open](https://navigatorslab.com/Contract-Harness) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Contract-Harness) |
 | 📡 **Flake Radar** | Expose retry-masked CI flakes, compute transition entropy & enforce quarantine SLAs | [Open](https://navigatorslab.com/Flake-Radar) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Flake-Radar) |
-| 🧭 **Full NavigatorsLab Tools Hub** | 30+ free local-first browser tools + AI MCP endpoint | [Open](https://navigatorslab.com/tools/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
+| 📖 **A11y Tree Diff Guide** | Full 4-step workflow guide, specs & conceptual architecture | [Guide](https://navigatorslab.com/apps/a11y-tree-diff/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-A11y-Tree-Diff) |
+| 🧭 **All 29 NavigatorsLab Tools** | Explore all Dev & QA sandboxes, privacy utilities & studios | [Catalog](https://navigatorslab.com/#catalog) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
