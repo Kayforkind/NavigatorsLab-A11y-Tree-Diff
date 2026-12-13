@@ -1,0 +1,10 @@
+{
+  "appId": "T134",
+  "name": "A11y Tree Diff",
+  "mode": "compare",
+  "expectedMinFindings": 1,
+  "input": {
+    "before": "pay-cta|button|Complete $49 Payment|enabled|0\nfaq-toggle|button|Billing FAQ|expanded=false|0\nclose-modal|button|Close dialog|enabled|0",
+    "after": "pay-cta|generic||enabled|-1\nfaq-toggle|button|Billing FAQ||0\nclose-modal|button||enabled|0"
+  }
+}

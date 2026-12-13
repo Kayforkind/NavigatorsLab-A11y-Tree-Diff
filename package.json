@@ -1,0 +1,38 @@
+{
+  "name": "navigatorslab-a11y-tree-diff",
+  "version": "1.0.0",
+  "description": "A11y Tree Diff — Catch stripped accessible names, role demotions & keyboard lockouts before deploy. Free, MIT open-source, 100% in-browser.",
+  "homepage": "https://navigatorslab.com/A11y-Tree-Diff",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kayforkind/NavigatorsLab-A11y-Tree-Diff.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Kayforkind/NavigatorsLab-A11y-Tree-Diff/issues"
+  },
+  "license": "MIT",
+  "author": "NavigatorsLab <https://navigatorslab.com>",
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "wcag",
+    "aria",
+    "screen-reader",
+    "keyboard-navigation",
+    "qa-tools",
+    "navigatorslab-tools",
+    "client-side",
+    "offline-first",
+    "zero-dependencies",
+    "mit-license"
+  ],
+  "main": "logic.js",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test test.cjs",
+    "check": "node --check logic.js && node --check assets/app.js && node --check server.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
