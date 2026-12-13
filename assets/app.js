@@ -5,8 +5,11 @@
   const spec = Tool.SPEC;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const INTERACTIVE_ROLES = new Set([
-    'button', 'link', 'textbox', 'checkbox', 'combobox', 'menuitem', 'switch', 'tab'
+    'button', 'link', 'textbox', 'searchbox', 'checkbox', 'combobox',
+    'menuitem', 'menuitemcheckbox', 'menuitemradio', 'switch', 'tab',
+    'radio', 'slider', 'spinbutton', 'option'
   ]);
+  const ACCEPTED_FILES = '.yaml,.yml,.aria,.json,.txt';
 
   const presetBar = document.getElementById('preset-bar');
   const fields = document.getElementById('fields');
@@ -23,6 +26,7 @@
   let domainViewMode = 'cards';
   let domainFilterMode = 'all';
   let highlightedControlId = null;
+  let sourceNames = { before: '', after: '' };
 
   function el(tag, cls, txt) {
     const node = document.createElement(tag);
@@ -194,31 +198,60 @@
     return spoken.join(', ');
   }
 
+  function describeFormatBadge(raw) {
+    if (!raw || typeof raw !== 'string' || !raw.trim()) return '0 nodes';
+    if (typeof Tool.parseTreeNodes === 'function') {
+      try {
+        const parsed = Tool.parseTreeNodes(raw, 'Preview');
+        const n = parsed.nodes.length;
+        const shortFmt = parsed.format === 'playwright-aria-yaml'
+          ? 'Playwright YAML'
+          : (parsed.format === 'chromium-axtree'
+            ? 'AXTree JSON'
+            : (parsed.format === 'playwright-ax-snapshot' ? 'AX Snapshot' : 'Pipe'));
+        return shortFmt + ' · ' + n + (n === 1 ? ' node' : ' nodes');
+      } catch (_err) {
+        // Fallback while user is typing
+      }
+    }
+    const n = countNonEmptyLines(raw);
+    return n + (n === 1 ? ' line' : ' lines');
+  }
+
+  function formatSpokenRole(node) {
+    if (!node) return 'generic';
+    if (node.role === 'heading' && node.level) {
+      return 'heading level ' + node.level;
+    }
+    return node.role;
+  }
+
   function buildBaselineSpeech(node) {
     if (!node) {
       return {
         tone: 'warn',
         icon: 'warn',
         label: 'Baseline unavailable',
-        text: 'No baseline node parsed',
-        note: ''
+        text: 'Added in Candidate build',
+        note: 'Not present in Baseline accessibility tree.'
       };
     }
     const stateText = describeSpokenStates(node.states);
+    const spokenRole = formatSpokenRole(node);
     if (!node.name) {
       return {
         tone: 'warn',
         icon: 'warn',
         label: 'VoiceOver / NVDA',
-        text: '"[unlabeled], ' + node.role + (stateText ? ', ' + stateText : '') + '"',
-        note: 'Baseline control has no accessible name.'
+        text: '"[unlabeled], ' + spokenRole + (stateText ? ', ' + stateText : '') + '"',
+        note: 'Baseline node has no accessible name.'
       };
     }
     return {
       tone: 'ok',
       icon: 'speaker-on',
       label: 'VoiceOver / NVDA',
-      text: '"' + node.name + ', ' + node.role + (stateText ? ', ' + stateText : '') + '"',
+      text: '"' + node.name + ', ' + spokenRole + (stateText ? ', ' + stateText : '') + '"',
       note: ''
     };
   }
@@ -228,27 +261,41 @@
       return {
         tone: 'silent',
         icon: 'speaker-off',
-        label: 'SILENT · REMOVED',
-        text: 'SILENT — control removed from accessibility tree',
-        note: 'Assistive technology skips this element completely.'
+        label: flags.isLandmarkRemoved ? 'SILENT · LANDMARK REMOVED' : 'SILENT · REMOVED',
+        text: flags.isLandmarkRemoved
+          ? 'SILENT — landmark region removed from accessibility tree'
+          : 'SILENT — control removed from accessibility tree',
+        note: flags.isLandmarkRemoved
+          ? 'Screen-reader landmark navigation can no longer jump to this region.'
+          : 'Assistive technology skips this element completely.'
+      };
+    }
+    if (flags.isIgnored || afterNode.ignored) {
+      return {
+        tone: 'silent',
+        icon: 'speaker-off',
+        label: 'SILENT · IGNORED IN AXTREE',
+        text: 'SILENT — ignored: true (' + afterNode.role + (afterNode.name ? ' "' + afterNode.name + '"' : '') + ')',
+        note: 'Node flipped to ignored/aria-hidden in AXTree; completely hidden from screen readers.'
       };
     }
     const stateText = describeSpokenStates(afterNode.states);
-    if (!afterNode.name && !INTERACTIVE_ROLES.has(afterNode.role)) {
+    const spokenRole = formatSpokenRole(afterNode);
+    if (!afterNode.name && !INTERACTIVE_ROLES.has(afterNode.role) && afterNode.role !== 'heading') {
       return {
         tone: 'silent',
         icon: 'speaker-off',
         label: 'SILENT · BLINDED',
-        text: 'SILENT — ' + afterNode.role + ', unlabeled',
+        text: 'SILENT — ' + spokenRole + ', unlabeled',
         note: 'Role demoted & accessible name stripped; screen readers announce nothing.'
       };
     }
-    if (!afterNode.name) {
+    if (!afterNode.name && (flags.isNameStripped || INTERACTIVE_ROLES.has(afterNode.role))) {
       return {
         tone: 'silent',
         icon: 'speaker-off',
         label: 'NAME STRIPPED',
-        text: 'SILENT NAME — "' + afterNode.role + '" (unlabeled)',
+        text: 'SILENT NAME — "' + spokenRole + '" (unlabeled)',
         note: 'Announces role only with no purpose; icon-only control missing aria-label.'
       };
     }
@@ -262,12 +309,30 @@
         note: 'Announced as inert text; screen-reader activation hint is lost.'
       };
     }
+    if (flags.isDisabledAdded) {
+      return {
+        tone: 'warn',
+        icon: 'warn',
+        label: 'UNEXPECTED DISABLED',
+        text: '"' + afterNode.name + ', ' + spokenRole + ', dimmed"',
+        note: 'Interactive control gained [disabled] in candidate build, blocking activation.'
+      };
+    }
+    if (flags.isHeadingJump) {
+      return {
+        tone: 'warn',
+        icon: 'warn',
+        label: 'HEADING HIERARCHY JUMP',
+        text: '"' + afterNode.name + ', ' + spokenRole + '"',
+        note: 'Skipped heading levels break screen-reader document outline navigation (WCAG 1.3.1).'
+      };
+    }
     if (flags.isExpandedDropped) {
       return {
         tone: 'warn',
         icon: 'warn',
         label: 'STATE SILENT',
-        text: '"' + afterNode.name + ', ' + afterNode.role + (stateText ? ', ' + stateText : '') + '"',
+        text: '"' + afterNode.name + ', ' + spokenRole + (stateText ? ', ' + stateText : '') + '"',
         note: 'aria-expanded dropped — collapsed/expanded disclosure state is no longer spoken.'
       };
     }
@@ -275,34 +340,45 @@
       tone: 'verified',
       icon: 'speaker-on',
       label: 'ANNOUNCED CLEARLY',
-      text: '"' + afterNode.name + ', ' + afterNode.role + (stateText ? ', ' + stateText : '') + '"',
+      text: '"' + (afterNode.name || afterNode.role) + ', ' + spokenRole + (stateText ? ', ' + stateText : '') + '"',
       note: 'Accessible name, semantic role, and ARIA state announcement preserved.'
     };
   }
 
-  function analyzeRow(row, baseMap, candMap) {
-    const beforeNode = baseMap.get(row.id) || parseRowFallback(row.before);
-    const afterNode = row.after === 'REMOVED' ? null : (candMap.get(row.id) || parseRowFallback(row.after));
+  function analyzeRow(row, baseMap, candMap, pair) {
+    const beforeNode = (pair && pair.before) || baseMap.get(row.id) || (row.before === 'ADDED' ? null : parseRowFallback(row.before));
+    const afterNode = pair
+      ? pair.after
+      : (row.after === 'REMOVED' ? null : (candMap.get(row.id) || parseRowFallback(row.after)));
 
-    const isRemoved = !afterNode || row.after === 'REMOVED';
-    const isRoleDemoted = Boolean(
-      beforeNode && afterNode &&
-      INTERACTIVE_ROLES.has(beforeNode.role) && !INTERACTIVE_ROLES.has(afterNode.role)
-    );
-    const isNameStripped = Boolean(beforeNode && afterNode && beforeNode.name && !afterNode.name);
-    const isFocusLocked = Boolean(beforeNode && afterNode && beforeNode.tab >= 0 && afterNode.tab < 0);
-    const isExpandedDropped = Boolean(
-      beforeNode && afterNode &&
-      /expanded=/.test(beforeNode.states) && !/expanded=/.test(afterNode.states)
-    );
-    const isPreserved = row.impact === 'Preserved' && !isRemoved && !isRoleDemoted && !isNameStripped && !isFocusLocked && !isExpandedDropped;
+    const pairFlags = (pair && pair.flags) || null;
+    const isRemoved = pairFlags ? Boolean(pairFlags.isRemoved) : (!afterNode || row.after === 'REMOVED');
+    const isLandmarkRemoved = pairFlags ? Boolean(pairFlags.isLandmarkRemoved) : false;
+    const isIgnored = pairFlags ? Boolean(pairFlags.isIgnored) : Boolean(afterNode && afterNode.ignored);
+    const isRoleDemoted = pairFlags
+      ? Boolean(pairFlags.isRoleDemoted)
+      : Boolean(beforeNode && afterNode && INTERACTIVE_ROLES.has(beforeNode.role) && !INTERACTIVE_ROLES.has(afterNode.role));
+    const isNameStripped = pairFlags
+      ? Boolean(pairFlags.isNameStripped)
+      : Boolean(beforeNode && afterNode && beforeNode.name && !afterNode.name);
+    const isFocusLocked = pairFlags
+      ? Boolean(pairFlags.isFocusLocked)
+      : Boolean(beforeNode && afterNode && beforeNode.tab >= 0 && afterNode.tab < 0);
+    const isDisabledAdded = pairFlags ? Boolean(pairFlags.isDisabledAdded) : false;
+    const isHeadingJump = pairFlags ? Boolean(pairFlags.isHeadingJump) : false;
+    const isExpandedDropped = pairFlags
+      ? Boolean(pairFlags.isExpandedDropped)
+      : Boolean(beforeNode && afterNode && /expanded=/.test(beforeNode.states) && !/expanded=/.test(afterNode.states));
+    const isPreserved = pairFlags
+      ? Boolean(pairFlags.isPreserved)
+      : (row.impact === 'Preserved' && !isRemoved && !isRoleDemoted && !isNameStripped && !isFocusLocked && !isExpandedDropped && !isIgnored && !isDisabledAdded && !isHeadingJump);
 
     let severity = 'good';
     let statusLabel = 'VERIFIED · PRESERVED';
-    if (isRoleDemoted || isNameStripped) {
+    if (isRoleDemoted || isNameStripped || isIgnored) {
       severity = 'critical';
       statusLabel = 'CRITICAL REGRESSION';
-    } else if (isRemoved || isFocusLocked) {
+    } else if (isRemoved || isLandmarkRemoved || isFocusLocked || isDisabledAdded || isHeadingJump) {
       severity = 'high';
       statusLabel = 'HIGH REGRESSION';
     } else if (isExpandedDropped || !isPreserved) {
@@ -311,11 +387,14 @@
     }
 
     const wcagTags = [];
-    if (isRoleDemoted || isNameStripped || isExpandedDropped || isRemoved) {
+    if (isRoleDemoted || isNameStripped || isExpandedDropped || isRemoved || isIgnored) {
       wcagTags.push({ label: 'WCAG 4.1.2 Name, Role, Value', pass: false });
     }
-    if (isFocusLocked || (isRemoved && beforeNode && beforeNode.tab >= 0)) {
+    if (isFocusLocked || isDisabledAdded || (isRemoved && beforeNode && beforeNode.tab >= 0)) {
       wcagTags.push({ label: 'WCAG 2.1.1 Keyboard', pass: false });
+    }
+    if (isHeadingJump || isLandmarkRemoved) {
+      wcagTags.push({ label: 'WCAG 1.3.1 / 2.4.6 Structure', pass: false });
     }
     if (!wcagTags.length) {
       wcagTags.push({ label: 'WCAG 4.1.2 · 2.1.1 Verified', pass: true });
@@ -325,11 +404,92 @@
       row,
       beforeNode,
       afterNode,
-      flags: { isRemoved, isRoleDemoted, isNameStripped, isFocusLocked, isExpandedDropped, isPreserved },
+      flags: {
+        isRemoved, isLandmarkRemoved, isRoleDemoted, isNameStripped,
+        isFocusLocked, isExpandedDropped, isIgnored, isDisabledAdded,
+        isHeadingJump, isPreserved
+      },
       severity,
       statusLabel,
       wcagTags
     };
+  }
+
+  function readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read file: ' + file.name));
+      reader.readAsText(file);
+    });
+  }
+
+  function getCurrentSourceUri() {
+    if (sourceNames.after) return sourceNames.after;
+    if (sourceNames.before) return sourceNames.before;
+    if (activePresetId === 'playwright-aria-yaml') return 'candidate.aria.yaml';
+    if (activePresetId === 'chromium-axtree-json') return 'candidate.axtree.json';
+    return 't134-a11y-tree-diff';
+  }
+
+  function setPaneValue(key, value, filename) {
+    const area = fields.querySelector('[data-key="' + key + '"]');
+    if (area) {
+      area.value = value;
+      updateNodeCountBadge(key, value);
+    }
+    if (filename != null) sourceNames[key] = filename;
+  }
+
+  async function handleImportedFiles(fileList, targetPane) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    try {
+      if (files.length >= 2) {
+        const [rawA, rawB] = await Promise.all([readFileAsText(files[0]), readFileAsText(files[1])]);
+        activePresetId = null;
+        updatePresetActiveButtons();
+        sourceNames = { before: files[0].name, after: files[1].name };
+        applyInputData({ before: rawA, after: rawB });
+        setStatus('Loaded pair: ' + files[0].name + ' -> ' + files[1].name, 'good');
+        execute();
+        return;
+      }
+
+      const f = files[0];
+      const raw = await readFileAsText(f);
+      const ext = typeof Tool.parseExternalFormat === 'function'
+        ? Tool.parseExternalFormat(raw, f.name)
+        : { single: true, raw, before: raw };
+
+      activePresetId = null;
+      updatePresetActiveButtons();
+
+      if (!ext.single && ext.before != null && ext.after != null) {
+        sourceNames = { before: f.name, after: f.name };
+        applyInputData({ before: ext.before, after: ext.after });
+        setStatus('Imported accessibility pair from ' + f.name + ' (' + ext.format + ').', 'good');
+        execute();
+        return;
+      }
+
+      const current = collectInput();
+      let slot = targetPane;
+      if (!slot) {
+        slot = (!current.before || !current.before.trim()) ? 'before' : 'after';
+      }
+      setPaneValue(slot, ext.raw || raw, f.name);
+      const updated = collectInput();
+      const label = slot === 'before' ? 'Baseline' : 'Candidate';
+      if (updated.before && updated.before.trim() && updated.after && updated.after.trim()) {
+        setStatus('Loaded ' + label + ' (' + f.name + ') — running semantic diff…', 'good');
+        execute();
+      } else {
+        setStatus('Loaded ' + label + ' from ' + f.name + '. Drop or import the opposite snapshot to diff.', 'neutral');
+      }
+    } catch (err) {
+      setStatus('Import error: ' + ((err && err.message) ? err.message : 'invalid file'), 'bad');
+    }
   }
 
   function renderPresets() {
@@ -343,6 +503,7 @@
       b.setAttribute('aria-pressed', activePresetId === pid ? 'true' : 'false');
       b.addEventListener('click', () => {
         activePresetId = pid;
+        sourceNames = { before: '', after: '' };
         updatePresetActiveButtons();
         applyInputData(p.input);
         setStatus('Loaded preset: ' + p.label, 'neutral');
@@ -353,25 +514,14 @@
 
     if (typeof Tool.parseExternalFormat === 'function' || spec.mode === 'audit' || spec.mode === 'text') {
       const dropLabel = el('label', 'file-drop');
-      dropLabel.appendChild(el('span', '', 'Import local file'));
+      dropLabel.appendChild(el('span', '', 'Import .yaml / .json'));
       const fileIn = document.createElement('input');
       fileIn.type = 'file';
+      fileIn.accept = ACCEPTED_FILES;
+      fileIn.multiple = true;
       fileIn.addEventListener('change', (ev) => {
-        const f = ev.target.files && ev.target.files[0];
-        if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const raw = String(reader.result || '');
-          try {
-            applyInputData(Tool.parseExternalFormat ? Tool.parseExternalFormat(raw, f.name) : raw);
-            activePresetId = null;
-            updatePresetActiveButtons();
-            setStatus('Imported local file: ' + f.name, 'good');
-          } catch (err) {
-            setStatus('Import error: ' + err.message, 'bad');
-          }
-        };
-        reader.readAsText(f);
+        handleImportedFiles(ev.target.files, null);
+        fileIn.value = '';
       });
       dropLabel.appendChild(fileIn);
       presetBar.appendChild(dropLabel);
@@ -389,8 +539,7 @@
   function updateNodeCountBadge(key, value) {
     const badge = fields.querySelector('[data-count-for="' + key + '"]');
     if (!badge) return;
-    const n = countNonEmptyLines(value);
-    badge.textContent = n + (n === 1 ? ' node' : ' nodes');
+    badge.textContent = describeFormatBadge(value);
   }
 
   function applyInputData(data) {
@@ -422,25 +571,55 @@
         lblWrap.appendChild(lbl);
 
         const val = data && data[k] != null ? String(data[k]) : '';
-        const count = el('span', 'node-count', '');
+        const metaWrap = el('div', 'field-pane-meta');
+        const count = el('span', 'node-count', describeFormatBadge(val));
         count.setAttribute('data-count-for', k);
-        const n = countNonEmptyLines(val);
-        count.textContent = n + (n === 1 ? ' node' : ' nodes');
 
-        head.append(lblWrap, count);
+        const paneImport = el('label', 'pane-import-btn');
+        paneImport.setAttribute('title', 'Import Playwright .yaml or Chromium AXTree .json into ' + paneBadges[idx]);
+        paneImport.appendChild(el('span', '', 'Drop / Import'));
+        const paneFile = document.createElement('input');
+        paneFile.type = 'file';
+        paneFile.accept = ACCEPTED_FILES;
+        paneFile.setAttribute('data-pane-import', k);
+        paneFile.addEventListener('change', (ev) => {
+          handleImportedFiles(ev.target.files, k);
+          paneFile.value = '';
+        });
+        paneImport.appendChild(paneFile);
+
+        metaWrap.append(count, paneImport);
+        head.append(lblWrap, metaWrap);
 
         const area = document.createElement('textarea');
         area.id = 'field-' + k;
         area.dataset.key = k;
-        area.rows = 7;
+        area.rows = 8;
         area.spellcheck = false;
         area.value = val;
-        area.placeholder = 'nodeId|role|accessibleName|states|tabIndex';
+        area.placeholder = 'Paste or drop Playwright .aria.yaml, Chromium AXTree .json, or id|role|name|states|tabIndex';
         area.addEventListener('input', () => {
           updateNodeCountBadge(k, area.value);
           if (activePresetId !== null) {
             activePresetId = null;
             updatePresetActiveButtons();
+          }
+        });
+
+        wrap.addEventListener('dragover', (ev) => {
+          ev.preventDefault();
+          wrap.classList.add('field-drag-over');
+        });
+        wrap.addEventListener('dragleave', (ev) => {
+          if (!wrap.contains(ev.relatedTarget)) {
+            wrap.classList.remove('field-drag-over');
+          }
+        });
+        wrap.addEventListener('drop', (ev) => {
+          ev.preventDefault();
+          wrap.classList.remove('field-drag-over');
+          if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+            handleImportedFiles(ev.dataTransfer.files, k);
           }
         });
 
@@ -532,6 +711,27 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+    }
+    return Promise.resolve(fallbackCopyText(text));
+  }
+
+  function fallbackCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.className = 'sr-only-clipboard';
+    ta.setAttribute('readonly', '');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } finally {
+      ta.remove();
+    }
+  }
+
   function buildTabStrip(node, isRemoved) {
     const strip = el('div', 'tab-strip');
     let badgeCls = 'tab-badge tab-badge-ok';
@@ -544,6 +744,26 @@
       iconKind = 'focus-locked';
       labelText = '⊘ REMOVED · UNREACHABLE';
       rawText = 'not in DOM/AOM';
+    } else if (node.ignored) {
+      badgeCls = 'tab-badge tab-badge-locked';
+      iconKind = 'focus-locked';
+      labelText = '⊘ IGNORED · HIDDEN FROM AOM';
+      rawText = 'ignored=true';
+    } else if (node.disabled) {
+      badgeCls = 'tab-badge tab-badge-locked';
+      iconKind = 'focus-locked';
+      labelText = '⊘ DISABLED · BLOCKED';
+      rawText = 'disabled=true';
+    } else if (node.role === 'heading') {
+      badgeCls = 'tab-badge tab-badge-ok';
+      iconKind = 'focus-ok';
+      labelText = 'OUTLINE · H' + (node.level || '?');
+      rawText = 'heading[level=' + (node.level || '?') + ']';
+    } else if (node.role === 'navigation' || node.role === 'main' || node.role === 'banner' || node.role === 'dialog' || node.role === 'contentinfo' || node.role === 'complementary') {
+      badgeCls = 'tab-badge tab-badge-ok';
+      iconKind = 'focus-ok';
+      labelText = 'LANDMARK · REGION';
+      rawText = 'role=' + node.role;
     } else if (node.tab < 0) {
       badgeCls = 'tab-badge tab-badge-locked';
       iconKind = 'focus-locked';
@@ -615,6 +835,9 @@
     const beforeMeta = el('div', 'node-meta-chips');
     if (beforeNode) {
       beforeMeta.appendChild(el('span', 'role-chip', 'role="' + beforeNode.role + '"'));
+      if (beforeNode.sourceLine) {
+        beforeMeta.appendChild(el('span', 'line-chip', 'L' + beforeNode.sourceLine));
+      }
       splitStateTokens(beforeNode.states).forEach((st) => {
         beforeMeta.appendChild(el('span', 'state-chip', st));
       });
@@ -623,7 +846,7 @@
     beforeSide.append(
       beforeHead,
       buildSpeechBubble(buildBaselineSpeech(beforeNode)),
-      buildTabStrip(beforeNode, false)
+      buildTabStrip(beforeNode, !beforeNode)
     );
 
     // Center Arrow Bridge
@@ -641,13 +864,16 @@
     afterHead.appendChild(el('span', 'node-side-label', 'Candidate Build'));
     const afterMeta = el('div', 'node-meta-chips');
     if (flags.isRemoved || !afterNode) {
-      afterMeta.appendChild(el('span', 'role-chip role-chip-removed', 'REMOVED FROM TREE'));
+      afterMeta.appendChild(el('span', 'role-chip role-chip-removed', flags.isLandmarkRemoved ? 'LANDMARK REMOVED' : 'REMOVED FROM TREE'));
     } else {
       afterMeta.appendChild(el(
         'span',
-        'role-chip' + (flags.isRoleDemoted ? ' role-chip-demoted' : ''),
-        'role="' + afterNode.role + '"' + (flags.isRoleDemoted ? ' ↓' : '')
+        'role-chip' + ((flags.isRoleDemoted || flags.isIgnored) ? ' role-chip-demoted' : ''),
+        'role="' + afterNode.role + '"' + (flags.isRoleDemoted ? ' ↓' : (flags.isIgnored ? ' ⊘' : ''))
       ));
+      if (afterNode.sourceLine) {
+        afterMeta.appendChild(el('span', 'line-chip', 'L' + afterNode.sourceLine));
+      }
       splitStateTokens(afterNode.states).forEach((st) => {
         afterMeta.appendChild(el('span', 'state-chip', st));
       });
@@ -748,7 +974,8 @@
     const candMap = parseNodeMap(input && input.after);
     const cols = result.domainColumns || [];
     const rows = result.domainRows || [];
-    const analyzed = rows.map((r) => analyzeRow(r, baseMap, candMap));
+    const pairs = Array.isArray(result.nodePairs) ? result.nodePairs : [];
+    const analyzed = rows.map((r, idx) => analyzeRow(r, baseMap, candMap, pairs[idx] || null));
     const regressionCount = analyzed.filter((a) => !a.flags.isPreserved).length;
 
     // Header + Controls
@@ -905,8 +1132,17 @@
           el('h3', '', item.title)
         );
         card.append(fh, el('p', '', item.detail));
-        if (item.meta) {
-          card.appendChild(el('small', '', '#' + item.meta));
+        if (item.fixPatch) {
+          const fixBox = el('div', 'finding-fix');
+          fixBox.append(el('strong', '', 'Suggested Fix:'), document.createTextNode(item.fixPatch));
+          card.appendChild(fixBox);
+        }
+        if (item.meta || item.ruleId || item.startLine) {
+          const metaRow = el('div', 'finding-meta-row');
+          if (item.ruleId) metaRow.appendChild(el('span', 'finding-rule-badge', item.ruleId));
+          if (item.startLine) metaRow.appendChild(el('span', 'finding-line-badge', 'Line ' + item.startLine));
+          if (item.meta) metaRow.appendChild(el('small', '', '#' + item.meta));
+          card.appendChild(metaRow);
         }
         wrap.appendChild(card);
       });
@@ -961,6 +1197,35 @@
       setStatus('Exported signed local JSON receipt.', 'good');
     });
     btnWrap.appendChild(jsonBtn);
+
+    if (typeof Tool.toSarif === 'function') {
+      const sarifBtn = el('button', 'button button-quiet', 'Export SARIF 2.1.0 ↓');
+      sarifBtn.type = 'button';
+      sarifBtn.setAttribute('data-export-sarif', '1');
+      sarifBtn.addEventListener('click', () => {
+        const sarif = Tool.toSarif(lastResult, getCurrentSourceUri());
+        downloadBlob('t134-report.sarif.json', JSON.stringify(sarif, null, 2), 'application/sarif+json');
+        setStatus('Exported OASIS SARIF 2.1.0 report (t134-report.sarif.json).', 'good');
+      });
+      btnWrap.appendChild(sarifBtn);
+    }
+
+    if (typeof Tool.toMarkdown === 'function') {
+      const mdBtn = el('button', 'button button-quiet', 'Copy PR Markdown');
+      mdBtn.type = 'button';
+      mdBtn.setAttribute('data-copy-markdown', '1');
+      mdBtn.addEventListener('click', () => {
+        const md = Tool.toMarkdown(lastResult, getCurrentSourceUri());
+        copyTextToClipboard(md).then(() => {
+          mdBtn.textContent = 'Copied Markdown ✓';
+          setStatus('Copied GitHub PR Markdown diff summary to clipboard.', 'good');
+          setTimeout(() => {
+            mdBtn.textContent = 'Copy PR Markdown';
+          }, 1800);
+        });
+      });
+      btnWrap.appendChild(mdBtn);
+    }
 
     if (result.artifact) {
       const artBtn = el('button', 'button button-quiet', 'Download Artifact ↓');
@@ -1037,6 +1302,7 @@
 
   sampleBtn.addEventListener('click', () => {
     activePresetId = (spec.presets && spec.presets[0] && spec.presets[0].id) || null;
+    sourceNames = { before: '', after: '' };
     domainFilterMode = 'all';
     updatePresetActiveButtons();
     applyInputData(spec.sample);
@@ -1050,6 +1316,7 @@
 
   clearBtn.addEventListener('click', () => {
     activePresetId = null;
+    sourceNames = { before: '', after: '' };
     highlightedControlId = null;
     lastResult = null;
     updatePresetActiveButtons();
@@ -1058,7 +1325,7 @@
       else ctrl.value = '';
       if (ctrl.dataset.key) updateNodeCountBadge(ctrl.dataset.key, '');
     });
-    renderEmptyState('Cleared.', 'Paste Baseline and Candidate accessibility trees above, or choose a scenario preset.');
+    renderEmptyState('Cleared.', 'Paste or drop Baseline and Candidate accessibility trees above, or choose a scenario preset.');
     setStatus('Cleared input fields.', 'neutral');
   });
 

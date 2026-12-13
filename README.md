@@ -151,3 +151,8 @@ if (report.case.gate === 'Blocked') process.exit(1);
 | 📡 **Flake Radar** | Expose retry-masked CI flakes, compute transition entropy & enforce quarantine SLAs | [Open](https://navigatorslab.com/Flake-Radar) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Flake-Radar) |
 | 📖 **A11y Tree Diff Guide** | Full 4-step workflow guide, specs & conceptual architecture | [Guide](https://navigatorslab.com/apps/a11y-tree-diff/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-A11y-Tree-Diff) |
 | 🧭 **All 29 NavigatorsLab Tools** | Explore all Dev & QA sandboxes, privacy utilities & studios | [Catalog](https://navigatorslab.com/#catalog) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
+
+## What's New in v3.5.0
+
+- Native Playwright `toMatchAriaSnapshot()` `.yaml` and Chromium CDP `Accessibility.getFullAXTree` `.json` diffing with exact source lines, WCAG `fixPatch` hints, OASIS SARIF `2.1.0` export, and PR Markdown.
+- Compatible with local zero-dependency CLI (`--sarif`, `--md`) and MCP stdio server.

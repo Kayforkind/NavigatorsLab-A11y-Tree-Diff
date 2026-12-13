@@ -14,7 +14,7 @@
 
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="https://navigatorslab.com/A11y-Tree-Diff" aria-label="Return to NavigatorsLab tools catalog">
+      <a class="brand" href="https://navigatorslab.com/A11y-Tree-Diff" aria-label="Return to 500 Independent Tools catalog">
         <span class="brand-mark" aria-hidden="true">NL</span>
         <span class="brand-copy">
           <strong>NavigatorsLab Editorial</strong>
@@ -29,7 +29,7 @@
           <span class="score-label">Audit</span>
           <strong>97</strong><small>/100</small>
         </span>
-        <a class="all-link" href="https://navigatorslab.com/A11y-Tree-Diff">All tools <span aria-hidden="true">→</span></a>
+        <a class="all-link" href="https://navigatorslab.com/A11y-Tree-Diff">NavigatorsLab ↗ <span aria-hidden="true">→</span></a>
       </div>
     </div>
   </header>
@@ -134,7 +134,7 @@
         <div class="panel-head-copy">
           <p class="eyebrow">Step 01 · Dual-Pane ARIA Tree Input</p>
           <h2 id="workbench-title">Baseline vs Candidate ARIA Tree</h2>
-          <p class="schema-hint">Pipe-delimited control syntax: <code>nodeId | role | accessibleName | states | tabIndex</code></p>
+          <p class="schema-hint">Supports Playwright <code>toMatchAriaSnapshot()</code> <code>.yaml</code>, Chromium AXTree <code>.json</code>, and pipe syntax <code>id | role | name | states | tabIndex</code> — drop or import files directly onto either pane.</p>
         </div>
         <div class="actions">
           <button class="button button-quiet" id="load-sample" type="button">Load sample <span aria-hidden="true">↺</span></button>
@@ -173,10 +173,10 @@
         <p class="eyebrow">02 · Verification Protocol</p>
         <h3>Four-Stage Semantic Check</h3>
         <ol class="steps">
-          <li>Paste or export Baseline and Candidate nodes (<code>id|role|name|states|tabIndex</code>).</li>
-          <li>Match interactive controls across builds by stable <code>nodeId</code>.</li>
-          <li>Block stripped accessible names, role demotions, lost <code>aria-expanded</code>, and <code>tabIndex=-1</code> lockouts.</li>
-          <li>Export the deterministic WCAG 4.1.2 / 2.1.1 JSON audit receipt.</li>
+          <li>Drop, import, or paste Playwright <code>.aria.yaml</code>, Chromium AXTree <code>.json</code>, or pipe-delimited nodes.</li>
+          <li>Match interactive controls, landmarks, and headings across builds by semantic identity.</li>
+          <li>Block stripped names, role demotions, heading jumps, <code>ignored: true</code> nodes, and <code>tabIndex=-1</code> lockouts.</li>
+          <li>Export deterministic WCAG 4.1.2 / 2.1.1 / 1.3.1 receipts as JSON, OASIS SARIF 2.1.0, or PR Markdown.</li>
         </ol>
       </article>
 
@@ -184,10 +184,11 @@
         <p class="eyebrow">03 · Engine Guarantees</p>
         <h3>Bespoke Audit Capabilities</h3>
         <div class="cap-list">
-          <span class="badge-tag">Interactive Name-Loss Blocker</span>
-          <span class="badge-tag">Role Demotion Detector</span>
-          <span class="badge-tag">TabIndex Keyboard Lockout Guard</span>
-          <span class="badge-tag">ARIA State Regression Table</span>
+          <span class="badge-tag">Playwright ARIA YAML Parser</span>
+          <span class="badge-tag">Chromium AXTree JSON Differ</span>
+          <span class="badge-tag">Role &amp; Name-Loss Blocker</span>
+          <span class="badge-tag">Heading &amp; Ignored-Node Guard</span>
+          <span class="badge-tag">OASIS SARIF 2.1.0 &amp; PR Markdown</span>
         </div>
         <p class="local-guarantee"><strong>100% Cleanroom Local Execution.</strong> Zero external requests, zero telemetry, zero dependencies.</p>
       </article>
@@ -196,9 +197,9 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <span>T134 · A11y Tree Diff (v3.0)</span>
+      <span>T134 · A11y Tree Diff (v3.5)</span>
       <span>WCAG-AAA Editorial Accessibility Blueprint · Standalone Cleanroom Verified</span>
-      <a href="https://navigatorslab.com/A11y-Tree-Diff">← NavigatorsLab Catalog</a>
+      <a href="https://navigatorslab.com/A11y-Tree-Diff">← 500 Catalog</a>
     </div>
   </footer>
 
